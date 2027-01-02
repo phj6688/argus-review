@@ -9,7 +9,7 @@ test("a label shows as saved only after the API answered", async ({ page }, info
   await page.route("**/api/argus/findings/1/mark", async (route) => {
     sent.push(`${route.request().method()} ${route.request().postData()}`);
     await held;
-    await route.fulfill({ status: 201, contentType: "application/json", body: "{}" });
+    await route.fulfill({ status: 201, json: { id: 1, finding_id: 1, mark: "real" } });
   });
   await page.goto("/reviews/acme-web-142");
   const bar = page.getByTestId("finding-label").first();
@@ -23,9 +23,11 @@ test("a label shows as saved only after the API answered", async ({ page }, info
   await page.screenshot({ path: `e2e/screenshots/finding-label-${info.project.name}.png`, fullPage: true });
 });
 
-test("a login page in place of an answer does not count as saved", async ({ page }) => {
-  await page.route("**/api/argus/findings/1/mark", (route) =>
-    route.fulfill({ status: 302, headers: { location: "/login" } }));
+for (const [how, login] of [
+  ["a redirect to a login page", { status: 302, headers: { location: "/login" } }],
+  ["a login page with status 200", { status: 200, contentType: "text/html", body: "<h1>Log in</h1>" }],
+] as const) test(`${how} does not count as saved`, async ({ page }) => {
+  await page.route("**/api/argus/findings/1/mark", (route) => route.fulfill(login));
   await page.goto("/reviews/acme-web-142");
   const bar = page.getByTestId("finding-label").first();
   await bar.getByRole("button", { name: "Real bug" }).click();

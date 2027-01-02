@@ -78,7 +78,7 @@ class Normalizer:
                 value = value.replace(self.tmp_dir, '<tmp>')
             # CI installs the newest parser, and its patch version is not our behavior.
             if column == 'parser':
-                value = re.sub(r'^pyyaml \d[\w.]*$', 'pyyaml <version>', value)
+                value = re.sub(r'\Apyyaml \d[\w.]*\Z', 'pyyaml <version>', value)
             return value
         if isinstance(value, (float, int)) and not isinstance(value, bool):
             epoch_column = (column.endswith(('_at', '_until', '_since', '_epoch', '_timestamp'))

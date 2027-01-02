@@ -87,11 +87,13 @@ export async function setFindingMark(
       body: JSON.stringify({ mark }),
     }),
     cache: "no-store",
-    // A gateway with an expired session answers with its login page and status 200.
+    // A gateway with an expired session can answer with its login page and status 200.
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`argus api ${path}: ${res.status}`);
+  const stored = (await res.json()) as { finding_id?: number };
+  if (stored.finding_id !== findingId) throw new Error(`argus api ${path}: unexpected answer`);
 }
 
 /* The trigger flow talks to the run lifecycle directly from the browser.
