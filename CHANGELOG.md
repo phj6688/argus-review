@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The buttons on a finding now store a label. "Accept & post" and "Suppress" reported success but sent no request, and a reload lost the choice. They are now "Real bug" and "False positive". The page shows a label only after the API stored it, shows an error when it was not stored, and keeps the label after a reload. Nothing is posted to the pull request from this page: posting stays with the publisher and its repository list.
+- The buttons on a finding now store a label. "Accept & post" and "Suppress" reported success but sent no request, and a reload lost the choice. They are now "Real bug" and "False positive". The page shows a label only after the API stored it, shows an error when the API does not confirm it, and keeps the label after a reload. Nothing is posted to the pull request from this page: posting stays with the publisher and its repository list.
 - A false positive label from the console now leaves the same title in the same file out of later AI reviews of that repository, as a rejection in a pull request thread already did. Labels from the automatic labeller and from agents do not suppress anything. Fixed checks (probes, ruff, config) still report.
 - `DELETE /findings/{id}/mark` takes an operator label back. The history stays append-only. The review detail now names the lane of a finding and the source of its label, and an operator label outranks an automatic one.
 - The default model is now `gpt-6.2-sol`, because `gpt-6.1-sol` is retired and the gateway answers 400 for it. The gateway, openai and codex-cli providers use the new default. Set `ARGUS_MODEL` to keep another id.

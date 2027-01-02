@@ -87,6 +87,8 @@ export async function setFindingMark(
       body: JSON.stringify({ mark }),
     }),
     cache: "no-store",
+    // A gateway with an expired session answers with its login page and status 200.
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`argus api ${path}: ${res.status}`);

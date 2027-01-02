@@ -23,6 +23,16 @@ test("a label shows as saved only after the API answered", async ({ page }, info
   await page.screenshot({ path: `e2e/screenshots/finding-label-${info.project.name}.png`, fullPage: true });
 });
 
+test("a login page in place of an answer does not count as saved", async ({ page }) => {
+  await page.route("**/api/argus/findings/1/mark", (route) =>
+    route.fulfill({ status: 302, headers: { location: "/login" } }));
+  await page.goto("/reviews/acme-web-142");
+  const bar = page.getByTestId("finding-label").first();
+  await bar.getByRole("button", { name: "Real bug" }).click();
+  await expect(bar.getByRole("alert")).toBeVisible();
+  await expect(bar).not.toContainText("Labelled");
+});
+
 test("a refused label says so and keeps the buttons", async ({ page }) => {
   await page.route("**/api/argus/findings/1/mark", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
