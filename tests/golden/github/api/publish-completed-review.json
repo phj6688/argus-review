@@ -411,6 +411,7 @@
               "title": "Missing input check"
             },
             "id": 1,
+            "lane": "llm",
             "mark": null,
             "verdict": {
               "confidence": 0.96,

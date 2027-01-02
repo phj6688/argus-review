@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from .. import (
-    acceptance, availability, diff, doctor, github, providers, publish, publish_access, risk_tier, rules, verdict,
+    acceptance, availability, diff, doctor, github, live, providers, publish, publish_access, risk_tier, rules, verdict,
 )
 from ..client import DEFAULT_MODEL, ping
 from ..errors import HeadMoved
@@ -175,7 +175,7 @@ _cors_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_methods=["GET", "POST", "PUT"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -658,7 +658,21 @@ def mark_finding(finding_id: int, request: MarkRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except KeyError as error:
         raise HTTPException(status_code=404, detail="finding not found") from error
+    live.invalidate_live_fps()
     return {"id": mark_id, "finding_id": finding_id, "mark": request.mark}
+
+
+@app.delete("/findings/{finding_id}/mark")
+def clear_finding_mark(finding_id: int) -> dict:
+    """Take back the operator's label on a finding. Machine labels stay. Calling it
+    on a finding without an operator label changes nothing and reports that."""
+    path = db.db_path()
+    try:
+        cleared = db.clear_mark(path, finding_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="finding not found") from error
+    live.invalidate_live_fps()
+    return {"finding_id": finding_id, "cleared": cleared}
 
 
 # --- DB row -> web view-model mappers (web/lib/types.ts) -------------------
@@ -687,7 +701,9 @@ def _verified_finding(row: dict, mark: dict | None = None) -> dict:
     """One findings row -> the VerifiedFinding shape (finding + verdict + id + mark).
 
     id is exposed so the console can POST a label to /findings/{id}/mark. mark is
-    the operator's latest ground-truth label (None when unlabeled)."""
+    the label in force (None when unlabeled), and its source says whether a person
+    or an automatic labeller set it. lane names the producer, because a false
+    positive label only silences the llm lane."""
     return {
         "id": row["id"],
         "finding": {
@@ -706,8 +722,9 @@ def _verified_finding(row: dict, mark: dict | None = None) -> dict:
             # The engine keeps no per-finding verdict prose, so reasoning is empty.
             "reasoning": "",
         },
-        # Operator ground truth: {"mark","marked_at","note"} or None until labeled.
-        "mark": {"mark": mark["mark"], "marked_at": mark["marked_at"], "note": mark["note"]}
+        "lane": row["lane"],
+        "mark": {"mark": mark["mark"], "marked_at": mark["marked_at"], "note": mark["note"],
+                 "source": "operator" if mark["by_operator"] else "machine"}
         if mark else None,
     }
 
@@ -967,6 +984,7 @@ def get_benchmark() -> dict:
         bug_findings=split["bug"],
         severity=metrics.verified_severity_counts(),
         repo_counts=metrics.review_repo_counts(),
+        mark_count=metrics.mark_precision()["labeled"],
         error_kinds=metrics.error_reason_counts(),
     )
     return {

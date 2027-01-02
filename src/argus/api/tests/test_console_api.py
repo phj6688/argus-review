@@ -426,7 +426,7 @@ def test_integrations_shape_all_keys(client):
     assert set(body["api"]) == {"baseUrl", "auth", "endpoints"}
     for e in body["api"]["endpoints"]:
         assert set(e) == {"method", "path", "description"}
-        assert e["method"] in ("GET", "POST", "PUT")
+        assert e["method"] in ("GET", "POST", "PUT", "DELETE")
     assert set(body["mcp"]) == {"status", "config", "tools", "resources"}
 
 

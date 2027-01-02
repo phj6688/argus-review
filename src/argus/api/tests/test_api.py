@@ -208,7 +208,7 @@ def test_get_detail_returns_review_detail_shape(client):
     assert len(detail["nits"]) == 1
     bug = detail["bugs"][0]
     # id (for POST /findings/{id}/mark) and mark (operator ground truth) join the shape.
-    assert set(bug) == {"id", "finding", "verdict", "mark"}
+    assert set(bug) == {"id", "finding", "verdict", "lane", "mark"}
     assert isinstance(bug["id"], int)
     assert bug["mark"] is None  # unlabeled until the operator marks it
     assert set(bug["finding"]) >= {

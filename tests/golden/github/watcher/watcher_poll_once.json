@@ -230,7 +230,7 @@
                 "tool": {
                   "ignored": "",
                   "name": "config",
-                  "parser": "pyyaml 6.0.3",
+                  "parser": "pyyaml <version>",
                   "rules": "compose-env-shadows-image,compose-datastore-public-bind,config-placeholder-secret,auth-skip-unanchored,compose-duplicate-host-port,image-ignores-lockfile"
                 }
               },

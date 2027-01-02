@@ -73,6 +73,29 @@ export async function getReview(id: string): Promise<ReviewDetail | null> {
   return demoDetails[id] ?? null;
 }
 
+/* Operator label on a finding; null takes it back. Resolves only after the API
+   stored the change. No demo echo: a label that is not stored must not look saved. */
+export async function setFindingMark(
+  findingId: number,
+  mark: "real" | "fp" | null,
+): Promise<void> {
+  const path = `/findings/${findingId}/mark`;
+  const res = await fetch(`${CLIENT_API_BASE}${path}`, {
+    method: mark ? "POST" : "DELETE",
+    ...(mark && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mark }),
+    }),
+    cache: "no-store",
+    // A gateway with an expired session can answer with its login page and status 200.
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`argus api ${path}: ${res.status}`);
+  const stored = (await res.json()) as { finding_id?: number };
+  if (stored.finding_id !== findingId) throw new Error(`argus api ${path}: unexpected answer`);
+}
+
 /* The trigger flow talks to the run lifecycle directly from the browser.
    Server fetches above use the internal absolute base; these browser fetches
    go through the console proxy or an explicitly configured API route. */

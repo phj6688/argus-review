@@ -20,9 +20,24 @@ export interface Verdict {
   reasoning: string;
 }
 
+/** The labels the API accepts (db.MARK_VALUES). The console sets real and fp. */
+export type MarkValue = "real" | "fp" | "stale" | "cant_locate" | "unsure";
+
+export interface FindingMark {
+  mark: MarkValue;
+  /** A person, or an automatic labeller or agent. */
+  source: "operator" | "machine";
+  marked_at?: string;
+  note?: string | null;
+}
+
 export interface VerifiedFinding {
+  id: number;
   finding: Finding;
   verdict: Verdict;
+  /** Which lane produced it. Null on rows from before lanes were stored. */
+  lane?: string | null;
+  mark?: FindingMark | null;
 }
 
 /* ---- derived / view shapes returned by the API ---- */
@@ -269,7 +284,7 @@ export interface ConfigData {
 }
 
 export interface Endpoint {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   path: string;
   description: string;
 }

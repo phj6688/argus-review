@@ -155,6 +155,6 @@ A bare `ARGUS_DENY_OWNERS` entry also denies GitLab projects whose top-level gro
 
 ## Learning from rejections
 
-A rejected finding enters the live known-false-positive feed. The next review suppresses the exact repository, file and normalized title. Titles are lowercased with whitespace collapsed. The live cache lasts at most 60 seconds.
+A finding that is rejected in its thread, or labelled a false positive on the review page, enters the live known-false-positive feed. "Undo" on the review page takes the label back. When several reviews hold labels for one title, the newest label that was not taken back decides. The next review suppresses the exact repository, file and normalized title. Titles are lowercased with whitespace collapsed. The live cache lasts at most 60 seconds. A label on a review without a repository never suppresses. Labels, thread rejections and the `ARGUS_KNOWN_FPS_PATH` file are independent sources: a "Real bug" label or "Undo" does not lift an entry of the other two.
 
-`scripts/export_known_fps.py` writes the same rows as JSONL. Review them before you add them to a file that `ARGUS_KNOWN_FPS_PATH` points at. See `data/fixtures/known_fps.example.jsonl` for the format.
+`scripts/export_known_fps.py` writes the thread rejections as JSONL, without the labels from the review page. Review them before you add them to a file that `ARGUS_KNOWN_FPS_PATH` points at. See `data/fixtures/known_fps.example.jsonl` for the format.

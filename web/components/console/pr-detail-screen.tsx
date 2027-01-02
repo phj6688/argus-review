@@ -1,21 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { Reveal, RevealItem } from "@/components/ui/reveal";
-import {
-  CheckIcon,
-  ChevronLeft,
-  ChevronRight,
-  MinusIcon,
-} from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import type { Comment, ReviewDetail, VerifiedFinding } from "@/lib/types";
 import { SEV_LABEL, SEV_TIP, sevVar } from "@/lib/utils";
 import { isGitLabKey, mrUrl, projectLabel, projectPathOrNull } from "@/lib/forge";
+import { FindingLabel } from "./finding-label";
 import { ForgeChip } from "./review-bits";
 import { ScreenHeader } from "./screen-header";
-
-type FState = "accepted" | "suppressed" | undefined;
 
 const DECISION = {
   changes_requested: { label: "Changes requested", color: "var(--color-critical)" },
@@ -80,27 +73,12 @@ function DiffBlock({ file, diff }: { file: string; diff: string }) {
   );
 }
 
-function BugCard({
-  vf,
-  id,
-  state,
-  onMark,
-  gitlab,
-}: {
-  vf: VerifiedFinding;
-  id: string;
-  state: FState;
-  onMark: (id: string, s: FState) => void;
-  gitlab: boolean;
-}) {
+function BugCard({ vf, repo }: { vf: VerifiedFinding; repo: string }) {
   const f = vf.finding;
   const v = vof(vf);
   const confPct = `${Math.round(f.confidence * 100)}%`;
   return (
-    <RevealItem
-      className="panel card-contain overflow-hidden"
-      style={{ opacity: state === "suppressed" ? 0.5 : 1, transition: "opacity .2s ease" }}
-    >
+    <RevealItem className="panel card-contain overflow-hidden">
       <div className="p-5">
         <div className="flex items-start gap-[14px]">
           <span
@@ -179,59 +157,8 @@ function BugCard({
         </div>
       </div>
 
-      <div className="flex items-center gap-[10px] border-t border-[var(--line-06)] px-5 py-3">
-        {!state && (
-          <>
-            <button
-              type="button"
-              onClick={() => onMark(id, "accepted")}
-              className="rounded-[8px] border px-[14px] py-[7px] text-[12.5px] font-medium transition-colors"
-              style={{ borderColor: "var(--sage-35)", background: "var(--sage-08)", color: "var(--color-sage)" }}
-            >
-              Accept &amp; post
-            </button>
-            <button
-              type="button"
-              onClick={() => onMark(id, "suppressed")}
-              className="rounded-[8px] border border-[var(--line-14)] bg-transparent px-[14px] py-[7px] text-[12.5px] font-medium text-dim transition-colors hover:text-text"
-            >
-              Suppress
-            </button>
-            <span className="ml-auto text-[11.5px] text-faint max-sm:hidden">
-              {gitlab ? "posts an inline comment on the MR" : "posts an inline comment on the PR"}
-            </span>
-          </>
-        )}
-        {state === "accepted" && (
-          <>
-            <span className="inline-flex items-center gap-[7px] text-[12.5px] text-sage">
-              <CheckIcon /> Accepted · inline comment posted
-            </span>
-            <UndoButton onClick={() => onMark(id, undefined)} />
-          </>
-        )}
-        {state === "suppressed" && (
-          <>
-            <span className="inline-flex items-center gap-[7px] text-[12.5px] text-dim">
-              <MinusIcon /> Suppressed · added to repo suppression list
-            </span>
-            <UndoButton onClick={() => onMark(id, undefined)} />
-          </>
-        )}
-      </div>
+      <FindingLabel vf={vf} repo={repo} />
     </RevealItem>
-  );
-}
-
-function UndoButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ml-auto rounded-[8px] border border-[var(--line-14)] bg-transparent px-3 py-[6px] text-xs text-faint transition-colors hover:text-text"
-    >
-      Undo
-    </button>
   );
 }
 
@@ -404,9 +331,6 @@ export function PrDetailScreen({ detail, gitlabBaseUrl }: { detail: ReviewDetail
   const gitlab = isGitLabKey(detail.repo);
   const path = gitlab ? projectPathOrNull(detail) : null;
   const url = gitlabBaseUrl && path ? mrUrl(gitlabBaseUrl, path, detail.pr) : null;
-  const [fstate, setFstate] = useState<Record<string, FState>>({});
-  const onMark = (id: string, s: FState) =>
-    setFstate((prev) => ({ ...prev, [id]: s }));
   // A value the API grows and this map has not caught up with must render, not
   // crash the screen on an undefined lookup.
   const decision = DECISION[detail.decision] ?? UNKNOWN_DECISION;
@@ -513,8 +437,8 @@ export function PrDetailScreen({ detail, gitlabBaseUrl }: { detail: ReviewDetail
         <span className="text-[11px] text-faint">verified &amp; ranked</span>
       </div>
       <Reveal className="mb-8 flex flex-col gap-[14px]">
-        {detail.bugs.map((vf, i) => (
-          <BugCard key={i} vf={vf} id={`b${i}`} state={fstate[`b${i}`]} onMark={onMark} gitlab={gitlab} />
+        {detail.bugs.map((vf) => (
+          <BugCard key={vf.id} vf={vf} repo={detail.repo} />
         ))}
       </Reveal>
 

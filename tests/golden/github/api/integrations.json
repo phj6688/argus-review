@@ -67,6 +67,11 @@
             "path": "/docs/oauth2-redirect"
           },
           {
+            "description": "Take back the operator's label on a finding.",
+            "method": "DELETE",
+            "path": "/findings/{finding_id}/mark"
+          },
+          {
             "description": "Record the operator's ground-truth label on a finding (the only real precision signal; the engine's own verdict is not ground truth).",
             "method": "POST",
             "path": "/findings/{finding_id}/mark"
