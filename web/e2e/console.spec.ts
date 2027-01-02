@@ -50,7 +50,7 @@ test("config model picker lists env-provided options", async ({ page }) => {
 
 test("integrations endpoint paths render in full", async ({ page }) => {
   await page.goto("/integrations", { waitUntil: "networkidle" });
-  for (const path of ["/benchmark", "/integrations", "/reports/{period}", "/findings/{finding_id}/label"]) {
+  for (const path of ["/benchmark", "/integrations", "/reports/{period}", "/findings/{finding_id}/mark"]) {
     const el = page.getByText(path, { exact: true }).first();
     await expect(el).toBeVisible();
     const clipped = await el.evaluate((n) => n.scrollWidth > n.clientWidth);

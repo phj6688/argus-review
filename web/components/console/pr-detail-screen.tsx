@@ -1,19 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { Reveal, RevealItem } from "@/components/ui/reveal";
-import {
-  CheckIcon,
-  ChevronLeft,
-  ChevronRight,
-  MinusIcon,
-} from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import type { Comment, ReviewDetail, VerifiedFinding } from "@/lib/types";
 import { SEV_LABEL, SEV_TIP, sevVar } from "@/lib/utils";
+import { isGitLabKey, mrUrl, projectLabel, projectPathOrNull } from "@/lib/forge";
+import { FindingLabel } from "./finding-label";
+import { ForgeChip } from "./review-bits";
 import { ScreenHeader } from "./screen-header";
-
-type FState = "accepted" | "suppressed" | undefined;
 
 const DECISION = {
   changes_requested: { label: "Changes requested", color: "var(--color-critical)" },
@@ -78,25 +73,12 @@ function DiffBlock({ file, diff }: { file: string; diff: string }) {
   );
 }
 
-function BugCard({
-  vf,
-  id,
-  state,
-  onMark,
-}: {
-  vf: VerifiedFinding;
-  id: string;
-  state: FState;
-  onMark: (id: string, s: FState) => void;
-}) {
+function BugCard({ vf, repo }: { vf: VerifiedFinding; repo: string }) {
   const f = vf.finding;
   const v = vof(vf);
   const confPct = `${Math.round(f.confidence * 100)}%`;
   return (
-    <RevealItem
-      className="panel card-contain overflow-hidden"
-      style={{ opacity: state === "suppressed" ? 0.5 : 1, transition: "opacity .2s ease" }}
-    >
+    <RevealItem className="panel card-contain overflow-hidden">
       <div className="p-5">
         <div className="flex items-start gap-[14px]">
           <span
@@ -175,59 +157,8 @@ function BugCard({
         </div>
       </div>
 
-      <div className="flex items-center gap-[10px] border-t border-[var(--line-06)] px-5 py-3">
-        {!state && (
-          <>
-            <button
-              type="button"
-              onClick={() => onMark(id, "accepted")}
-              className="rounded-[8px] border px-[14px] py-[7px] text-[12.5px] font-medium transition-colors"
-              style={{ borderColor: "var(--sage-35)", background: "var(--sage-08)", color: "var(--color-sage)" }}
-            >
-              Accept &amp; post
-            </button>
-            <button
-              type="button"
-              onClick={() => onMark(id, "suppressed")}
-              className="rounded-[8px] border border-[var(--line-14)] bg-transparent px-[14px] py-[7px] text-[12.5px] font-medium text-dim transition-colors hover:text-text"
-            >
-              Suppress
-            </button>
-            <span className="ml-auto text-[11.5px] text-faint max-sm:hidden">
-              posts an inline comment on the PR
-            </span>
-          </>
-        )}
-        {state === "accepted" && (
-          <>
-            <span className="inline-flex items-center gap-[7px] text-[12.5px] text-sage">
-              <CheckIcon /> Accepted · inline comment posted
-            </span>
-            <UndoButton onClick={() => onMark(id, undefined)} />
-          </>
-        )}
-        {state === "suppressed" && (
-          <>
-            <span className="inline-flex items-center gap-[7px] text-[12.5px] text-dim">
-              <MinusIcon /> Suppressed · added to repo suppression list
-            </span>
-            <UndoButton onClick={() => onMark(id, undefined)} />
-          </>
-        )}
-      </div>
+      <FindingLabel vf={vf} repo={repo} />
     </RevealItem>
-  );
-}
-
-function UndoButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ml-auto rounded-[8px] border border-[var(--line-14)] bg-transparent px-3 py-[6px] text-xs text-faint transition-colors hover:text-text"
-    >
-      Undo
-    </button>
   );
 }
 
@@ -396,10 +327,10 @@ function RunNotes({ detail }: { detail: ReviewDetail }) {
   );
 }
 
-export function PrDetailScreen({ detail }: { detail: ReviewDetail }) {
-  const [fstate, setFstate] = useState<Record<string, FState>>({});
-  const onMark = (id: string, s: FState) =>
-    setFstate((prev) => ({ ...prev, [id]: s }));
+export function PrDetailScreen({ detail, gitlabBaseUrl }: { detail: ReviewDetail; gitlabBaseUrl?: string | null }) {
+  const gitlab = isGitLabKey(detail.repo);
+  const path = gitlab ? projectPathOrNull(detail) : null;
+  const url = gitlabBaseUrl && path ? mrUrl(gitlabBaseUrl, path, detail.pr) : null;
   // A value the API grows and this map has not caught up with must render, not
   // crash the screen on an undefined lookup.
   const decision = DECISION[detail.decision] ?? UNKNOWN_DECISION;
@@ -450,7 +381,7 @@ export function PrDetailScreen({ detail }: { detail: ReviewDetail }) {
                 style={{ background: decision.color, boxShadow: "0 0 8px var(--crit-60)" }}
               />
               <span
-                data-tip="Argus overall decision on this PR: approve, comment, request changes, or not reviewed (nothing found, but no reviewer read the whole change)."
+                data-tip={`Argus overall decision on this ${gitlab ? "merge request" : "PR"}: approve, comment, request changes, or not reviewed (nothing found, but no reviewer read the whole change).`}
                 className="text-[13px] font-semibold"
                 style={{ color: decision.color }}
               >
@@ -463,9 +394,38 @@ export function PrDetailScreen({ detail }: { detail: ReviewDetail }) {
           </div>
         }
       />
-      <div className="mb-2 font-mono text-[13px]">
-        <span className="text-dim">{detail.repo}</span> <span className="text-faint">#{detail.pr}</span>
+      <div className={gitlab ? "mb-2 break-words font-mono text-[13px]" : "mb-2 font-mono text-[13px]"}>
+        <span className="text-dim">{projectLabel(detail)}</span> <span className="text-faint">#{detail.pr}</span>
+        {gitlab && (
+          <span className="ml-2 inline-flex flex-wrap items-center gap-2">
+            <ForgeChip />
+            {url ? (
+              <a href={url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Open merge request</a>
+            ) : <span className="text-xs text-faint">Link unavailable</span>}
+          </span>
+        )}
       </div>
+      {detail.risk && (
+        <div
+          data-testid="risk-note"
+          className="panel mb-2 mt-4 px-4 py-3 text-[12.5px] leading-[1.6] text-dim"
+          style={{ borderColor: detail.risk.tier === "risky" ? "var(--accent-35)" : "var(--line-14)" }}
+        >
+          <p style={{ color: detail.risk.tier === "risky" ? "var(--color-accent)" : "var(--color-dim)" }}>
+            {detail.risk.label}
+          </p>
+          {detail.risk.reasons.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 break-words pl-4">
+              {detail.risk.reasons.map((reason, i) => <li key={i}>{reason}</li>)}
+            </ul>
+          )}
+          {detail.risk.changed_lines !== undefined && detail.risk.max_lines !== undefined && (
+            <p className="mt-2 text-xs text-faint">
+              {detail.risk.changed_lines} changed lines / {detail.risk.max_lines} line limit
+            </p>
+          )}
+        </div>
+      )}
       <RunNotes detail={detail} />
 
       <div className="my-6 h-px bg-[var(--line)]" />
@@ -477,8 +437,8 @@ export function PrDetailScreen({ detail }: { detail: ReviewDetail }) {
         <span className="text-[11px] text-faint">verified &amp; ranked</span>
       </div>
       <Reveal className="mb-8 flex flex-col gap-[14px]">
-        {detail.bugs.map((vf, i) => (
-          <BugCard key={i} vf={vf} id={`b${i}`} state={fstate[`b${i}`]} onMark={onMark} />
+        {detail.bugs.map((vf) => (
+          <BugCard key={vf.id} vf={vf} repo={detail.repo} />
         ))}
       </Reveal>
 

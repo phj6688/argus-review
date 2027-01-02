@@ -2,7 +2,8 @@
 
 CodeRabbit-side volume/action numbers come from data/cr_threads.jsonl (its own
 persisted threads: a precision oracle of what it surfaced, not ground truth).
-Argus-side numbers come from the live reviews/findings DB where derivable.
+Argus-side numbers come through GitHub-filtered metrics, with no SQL here.
+per_repo_rows reads only the CodeRabbit JSONL corpus.
 Catch-rate and false-positive-rate stay pending until the injected-bug and
 verified-finding corpora are scored locally.
 """
@@ -240,7 +241,8 @@ def build_gate(
 
     Verdict is INSUFFICIENT-DATA until the Axis-A dual corpus is scored: nothing
     else can promote, and the ceiling only forces KILL once the corpus is built
-    but ambiguous. action-rate is 0 until the ✓/✗ triage UI exists.
+    but ambiguous. action-rate stays 0, and so unmet,
+    until it is derived from the labels.
     """
     now = now or datetime.now(timezone.utc)
     done = status_counts.get("done", 0)
@@ -260,7 +262,7 @@ def build_gate(
     crashfree_met = errors == 0 and elapsed >= CRASHFREE_FLOOR_DAYS
 
     live_met = done >= LIVE_PR_FLOOR
-    action_pct = 0  # operator ✓/✗ marks UI not built yet
+    action_pct = 0  # no action-rate is derived from the labels yet
     action_met = action_pct >= ACTION_RATE_FLOOR and mark_count >= MARK_FLOOR
 
     axis_a_status = "not-started" if axis_a_bugs == 0 else "in-progress"
@@ -277,7 +279,7 @@ def build_gate(
          "floor": LIVE_PR_FLOOR, "met": live_met, "detail": None},
         {"key": "marks", "label": "Operator ✓/✗ marks", "value": mark_count,
          "floor": MARK_FLOOR, "met": mark_count >= MARK_FLOOR,
-         "detail": "triage UI not built yet" if mark_count == 0 else None},
+         "detail": "label findings on a review page" if mark_count == 0 else None},
         {"key": "crashFree", "label": "Crash-free days", "value": max(0, crashfree_days),
          "floor": CRASHFREE_FLOOR_DAYS, "met": crashfree_met, "failing": errors > 0,
          "detail": f"{errors} engine errors" if errors else None},
@@ -327,7 +329,7 @@ def build_gate(
                 {"label": "Crash-free", "value": f"{max(0, crashfree_days)}d", "floor": "≥ 7d",
                  "met": crashfree_met, "detail": f"{errors} errors" if errors else None},
                 {"label": "Action-rate", "value": f"{action_pct}%", "floor": "≥ 50%",
-                 "met": action_met, "detail": "no marks UI yet"},
+                 "met": action_met, "detail": "not measured yet"},
             ],
         },
         "axisC": {

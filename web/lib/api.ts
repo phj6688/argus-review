@@ -17,6 +17,7 @@ import type {
   ConfigData,
   Integrations,
   LiveReview,
+  PublishConfig,
   Report,
   ReportPeriod,
   ReviewDetail,
@@ -70,6 +71,29 @@ export async function getReview(id: string): Promise<ReviewDetail | null> {
   if (remote) return remote;
   // Demo: the detail screen showcases one fully-authored PR and its run-truth variants.
   return demoDetails[id] ?? null;
+}
+
+/* Operator label on a finding; null takes it back. Resolves only after the API
+   stored the change. No demo echo: a label that is not stored must not look saved. */
+export async function setFindingMark(
+  findingId: number,
+  mark: "real" | "fp" | null,
+): Promise<void> {
+  const path = `/findings/${findingId}/mark`;
+  const res = await fetch(`${CLIENT_API_BASE}${path}`, {
+    method: mark ? "POST" : "DELETE",
+    ...(mark && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mark }),
+    }),
+    cache: "no-store",
+    // A gateway with an expired session can answer with its login page and status 200.
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`argus api ${path}: ${res.status}`);
+  const stored = (await res.json()) as { finding_id?: number };
+  if (stored.finding_id !== findingId) throw new Error(`argus api ${path}: unexpected answer`);
 }
 
 /* The trigger flow talks to the run lifecycle directly from the browser.
@@ -192,6 +216,59 @@ export async function putConfig(data: ConfigData): Promise<ConfigData> {
   return (await res.json()) as ConfigData;
 }
 
+export async function putPublishRepos(repos: string[]): Promise<PublishConfig> {
+  if (!API_BASE) {
+    await new Promise((r) => setTimeout(r, 120));
+    return {
+      ...config.publish,
+      source: "dashboard",
+      repos: repos.map((name) => ({
+        name,
+        access: config.publish.repos.find(
+          (repo) => repo.name.toLowerCase() === name.toLowerCase(),
+        )?.access ?? {
+          state: "ok",
+          detail: "bot can push",
+          settingsUrl: `https://github.com/${name}/settings/access`,
+          grant: null,
+        },
+      })),
+    };
+  }
+
+  const res = await fetch(`${CLIENT_API_BASE}/config/publish-repos`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ repos }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    let message = `argus api /config/publish-repos: ${res.status}`;
+    try {
+      const body = (await res.json()) as { detail?: unknown } | null;
+      if (typeof body?.detail === "string") {
+        message = body.detail;
+      } else if (Array.isArray(body?.detail) && typeof body.detail[0]?.msg === "string") {
+        message = body.detail[0].msg;
+      }
+    } catch {
+      // Proxies may return a non-JSON error, so retain the status fallback.
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as PublishConfig;
+}
+
 export async function getIntegrations(): Promise<Integrations> {
   return (await live<Integrations>("/integrations")) ?? integrations;
+}
+
+export async function getIntegrationsClient(signal?: AbortSignal): Promise<Integrations> {
+  const deadline = AbortSignal.timeout(10_000);
+  const res = await fetch(`${CLIENT_API_BASE}/integrations`, {
+    cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+  });
+  if (!res.ok) throw new Error(`argus api /integrations: ${res.status}`);
+  return (await res.json()) as Integrations;
 }

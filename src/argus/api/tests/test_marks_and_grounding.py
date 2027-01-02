@@ -2,10 +2,12 @@
 the rule-grounding shadow gate, raw single-pass capture, and the distinct-PR count.
 """
 
+from contextlib import closing
+
 import pytest
 from fastapi.testclient import TestClient
 
-from argus import rules
+from argus import cli_findings, corpus, live, rules
 from argus.api import db, main, metrics
 from argus.review import ReviewResult
 from argus.schema import Finding, Severity, Verdict, VerifiedFinding
@@ -134,6 +136,111 @@ def test_mark_endpoint_validates(client, db_path):
     fid = db.get_findings(db_path, review_id)[0]["id"]
     assert client.post(f"/findings/{fid}/mark", json={"mark": "nope"}).status_code == 422
     assert client.post("/findings/999999/mark", json={"mark": "real"}).status_code == 404
+
+
+def test_clear_takes_the_operator_label_back_everywhere(client, db_path, tmp_path):
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+    client.post(f"/findings/{fid}/mark", json={"mark": "real"})
+    assert client.delete(f"/findings/{fid}/mark").json() == {"finding_id": fid, "cleared": True}
+
+    assert client.get(f"/reviews/{review_id}").json()["bugs"][0]["mark"] is None
+    assert metrics.mark_precision(db_path)["labeled"] == 0
+    assert metrics.mark_precision(db_path, include_auto=True)["labeled"] == 0
+    assert corpus.CorpusLoader(str(tmp_path / "corpus.db"), db_path, "v0")._latest_marks() == []
+    assert cli_findings._latest_mark(db_path, fid) is None
+    # The history stays: the label and the clear are both rows.
+    with closing(db.connect(db_path)) as conn:
+        assert [r["mark"] for r in conn.execute("SELECT mark FROM marks ORDER BY id")] == ["real", "cleared"]
+
+
+def test_clear_without_an_operator_label_writes_nothing(client, db_path):
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+    db.add_mark(db_path, fid, "fp", marker="automark:judge")
+    assert client.delete(f"/findings/{fid}/mark").json()["cleared"] is False
+    assert client.delete("/findings/999999/mark").status_code == 404
+    with closing(db.connect(db_path)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0] == 1
+
+
+def test_benchmark_counts_the_operator_labels_in_force(client, db_path):
+    fid = db.get_findings(db_path, _seed_review_with_findings(db_path))[0]["id"]
+
+    def marks():
+        return next(f for f in client.get("/benchmark").json()["gate"]["floors"] if f["key"] == "marks")["value"]
+
+    db.add_mark(db_path, fid, "fp", marker="automark:judge")
+    assert marks() == 0
+    client.post(f"/findings/{fid}/mark", json={"mark": "real"})
+    assert marks() == 1
+    client.delete(f"/findings/{fid}/mark")
+    assert marks() == 0
+
+
+def test_cleared_cannot_be_posted_as_a_label(client, db_path):
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+    assert client.post(f"/findings/{fid}/mark", json={"mark": "cleared"}).status_code == 422
+
+
+def test_operator_label_outranks_machine_label_until_cleared(client, db_path):
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+
+    def shown():
+        mark = client.get(f"/reviews/{review_id}").json()["bugs"][0]["mark"]
+        return mark["mark"], mark["source"]
+
+    db.add_mark(db_path, fid, "real")
+    db.add_mark(db_path, fid, "fp", marker="automark:judge")
+    assert shown() == ("real", "operator")
+    assert "operator: real" in cli_findings.explain_finding(fid, argus_path=db_path)
+    client.delete(f"/findings/{fid}/mark")
+    assert shown() == ("fp", "machine")
+    db.add_mark(db_path, fid, "stale")
+    assert shown() == ("stale", "operator")
+
+
+def _kept(repo="example/app"):
+    return len(live.suppress_known_fps(repo, [_vf(Severity.critical, 10).finding])[0])
+
+
+def test_operator_false_positive_is_left_out_of_later_reviews(client, db_path):
+    live.invalidate_live_fps()
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+    assert _kept() == 1
+    client.post(f"/findings/{fid}/mark", json={"mark": "fp"})
+    assert _kept() == 0
+    assert _kept("example/other") == 1
+    client.delete(f"/findings/{fid}/mark")
+    assert _kept() == 1
+
+
+def test_a_label_on_a_review_without_a_repo_suppresses_nothing(client, db_path):
+    live.invalidate_live_fps()
+    fid = db.get_findings(db_path, _seed_review_with_findings(db_path, repo="", pr=0))[0]["id"]
+    client.post(f"/findings/{fid}/mark", json={"mark": "fp"})
+    assert _kept("") == 1
+
+
+def test_only_an_operator_label_suppresses(client, db_path):
+    live.invalidate_live_fps()
+    review_id = _seed_review_with_findings(db_path)
+    fid = db.get_findings(db_path, review_id)[0]["id"]
+    for body in ({"mark": "fp", "marker": "automark:judge"}, {"mark": "fp", "marker": "agent:x"},
+                 {"mark": "real"}, {"mark": "stale"}):
+        client.post(f"/findings/{fid}/mark", json=body)
+        assert _kept() == 1
+
+
+def test_newest_label_on_the_same_title_decides(client, db_path):
+    live.invalidate_live_fps()
+    first, second = (db.get_findings(db_path, _seed_review_with_findings(db_path))[0]["id"] for _ in range(2))
+    client.post(f"/findings/{first}/mark", json={"mark": "fp"})
+    client.post(f"/findings/{second}/mark", json={"mark": "real"})
+    assert _kept() == 1
 
 
 # ------------------------------------------------------- raw capture + distinct PRs
