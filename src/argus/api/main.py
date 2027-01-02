@@ -984,6 +984,7 @@ def get_benchmark() -> dict:
         bug_findings=split["bug"],
         severity=metrics.verified_severity_counts(),
         repo_counts=metrics.review_repo_counts(),
+        mark_count=metrics.mark_precision()["labeled"],
         error_kinds=metrics.error_reason_counts(),
     )
     return {

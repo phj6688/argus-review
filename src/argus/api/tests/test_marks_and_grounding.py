@@ -164,6 +164,20 @@ def test_clear_without_an_operator_label_writes_nothing(client, db_path):
         assert conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0] == 1
 
 
+def test_benchmark_counts_the_operator_labels_in_force(client, db_path):
+    fid = db.get_findings(db_path, _seed_review_with_findings(db_path))[0]["id"]
+
+    def marks():
+        return next(f for f in client.get("/benchmark").json()["gate"]["floors"] if f["key"] == "marks")["value"]
+
+    db.add_mark(db_path, fid, "fp", marker="automark:judge")
+    assert marks() == 0
+    client.post(f"/findings/{fid}/mark", json={"mark": "real"})
+    assert marks() == 1
+    client.delete(f"/findings/{fid}/mark")
+    assert marks() == 0
+
+
 def test_cleared_cannot_be_posted_as_a_label(client, db_path):
     review_id = _seed_review_with_findings(db_path)
     fid = db.get_findings(db_path, review_id)[0]["id"]

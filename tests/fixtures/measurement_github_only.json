@@ -68,12 +68,12 @@
           "value": 4
         },
         {
-          "detail": "label findings on a review page",
+          "detail": null,
           "floor": 60,
           "key": "marks",
           "label": "Operator \u2713/\u2717 marks",
           "met": false,
-          "value": 0
+          "value": 18
         },
         {
           "detail": "1 engine errors",
