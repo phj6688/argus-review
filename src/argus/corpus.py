@@ -177,10 +177,10 @@ class CorpusLoader:
             # Bare markers are human identities and stay gold.
             rows = conn.execute(
                 "SELECT m.finding_id, m.mark, m.marker, m.marked_at, m.note, "
-                "r.repo, f.file, f.line, f.title FROM marks m "
+                f"r.repo, f.file, f.line, f.title FROM {argus_db.ACTIVE_MARKS} m "  # nosec B608 - constant
                 "JOIN findings f ON f.id = m.finding_id "
                 "JOIN reviews r ON r.id = f.review_id "
-                "WHERE (m.marker IS NULL OR m.marker NOT LIKE '%:%') "
+                f"WHERE {argus_db.OPERATOR_MARKER} "
                 f"AND {github_key_sql('r.repo')} "  # nosec B608 - validated identifier
                 "ORDER BY m.id"
             ).fetchall()

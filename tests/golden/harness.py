@@ -76,6 +76,8 @@ class Normalizer:
                 return self.run_ids.setdefault(value, f'<run-{len(self.run_ids) + 1}>')
             if self.tmp_dir:
                 value = value.replace(self.tmp_dir, '<tmp>')
+            # CI installs the newest parser, and its patch version is not our behavior.
+            value = re.sub(r'\bpyyaml \d[\w.]*', 'pyyaml <version>', value)
             return value
         if isinstance(value, (float, int)) and not isinstance(value, bool):
             epoch_column = (column.endswith(('_at', '_until', '_since', '_epoch', '_timestamp'))

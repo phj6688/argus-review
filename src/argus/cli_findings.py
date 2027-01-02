@@ -73,8 +73,9 @@ def _latest_mark(argus_path: str | None, finding_id: int) -> sqlite3.Row | None:
     conn = argus_db.connect(argus_path)
     try:
         return conn.execute(
-            "SELECT mark, marker, note, marked_at FROM marks WHERE finding_id = ? "
-            "ORDER BY id DESC LIMIT 1", (finding_id,),
+            f"SELECT mark, marker, note, marked_at FROM {argus_db.ACTIVE_MARKS} "  # nosec B608 - constant
+            "WHERE finding_id = ? "
+            f"ORDER BY {argus_db.OPERATOR_MARKER} DESC, id DESC LIMIT 1", (finding_id,),
         ).fetchone()
     finally:
         conn.close()

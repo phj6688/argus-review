@@ -83,12 +83,12 @@ def mark_precision(path: str | None = None, *, include_auto: bool = False, forge
     # any future machine lane is excluded without another filter change.
     repo_filter = _forge_key_sql(forge, "r.repo")
     auto_filter = "" if include_auto else (
-        "WHERE marker IS NULL OR marker NOT LIKE '%:%' ")
+        f"WHERE {db.OPERATOR_MARKER} ")
     conn = db.connect(path)
     try:
         rows = conn.execute(
             "SELECT m.mark FROM marks m JOIN ("
-            f"  SELECT finding_id, MAX(id) AS max_id FROM marks {auto_filter}"  # nosec B608 - constant filter
+            f"  SELECT finding_id, MAX(id) AS max_id FROM {db.ACTIVE_MARKS} {auto_filter}"  # nosec B608 - constant filter
             "  GROUP BY finding_id"
             ") latest ON latest.max_id = m.id"
             " WHERE m.finding_id IN (SELECT f.id FROM findings f "

@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS findings_raw (
 -- Operator ground-truth labels on findings. A finding with no row here has an
 -- unknown truth value (NULL truth): that is the point, truth comes from the
 -- operator, not from the engine's self-grade. mark is one of
--- real | fp | stale | cant_locate | unsure.
+-- real | fp | stale | cant_locate | unsure, or cleared when the operator takes
+-- an earlier label back.
 CREATE TABLE IF NOT EXISTS marks (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     finding_id  INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
@@ -964,6 +965,22 @@ def get_unverified_findings(path: str | None, review_id: int) -> list[dict]:
 
 MARK_VALUES = ("real", "fp", "stale", "cant_locate", "unsure")
 
+# The operator took the label back. Not in MARK_VALUES: it is the absence of a
+# label, so only clear_mark writes it and no tally counts it.
+CLEARED = "cleared"
+
+# Machine markers are namespaced (automark:*, agent:*); everything else is a person.
+OPERATOR_MARKER = "(marker IS NULL OR marker NOT LIKE '%:%')"
+
+# The labels still in force. A clear retires the operator labels before it and
+# leaves machine labels alone. Every reader of labels selects from this, so a
+# label that was taken back cannot survive in one of them.
+ACTIVE_MARKS = (
+    "(SELECT a.* FROM marks a WHERE a.mark != 'cleared' AND (a.marker LIKE '%:%' "
+    "OR NOT EXISTS (SELECT 1 FROM marks c WHERE c.finding_id = a.finding_id "
+    "AND c.mark = 'cleared' AND c.id > a.id)))"
+)
+
 
 def add_mark(
     path: str | None, finding_id: int, mark: str, *, marker: str | None = None,
@@ -995,8 +1012,46 @@ def add_mark(
         conn.close()
 
 
+def clear_mark(path: str | None, finding_id: int) -> bool:
+    """Take back the operator's label on a finding; False when there was none.
+
+    Append-only like add_mark: the clear is a new row, so the history stays.
+    """
+    conn = connect(path)
+    try:
+        if conn.execute("SELECT 1 FROM findings WHERE id = ?", (finding_id,)).fetchone() is None:
+            raise KeyError(finding_id)
+        cursor = conn.execute(
+            "INSERT INTO marks (finding_id, mark, marked_at) SELECT ?, ?, ? WHERE EXISTS "
+            f"(SELECT 1 FROM {ACTIVE_MARKS} WHERE finding_id = ? AND {OPERATOR_MARKER})",  # nosec B608 - constants
+            (finding_id, CLEARED, _now_iso(), finding_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
+    finally:
+        conn.close()
+
+
+def operator_labels(conn: sqlite3.Connection) -> list[tuple[str, str, str, str]]:
+    """(repo, file, title, mark) for every operator label in force, oldest first.
+
+    Takes a connection because the review path opens this database read-only.
+    Every label comes back, not only fp, so the caller can let a newer label on
+    the same title overrule an older one. A review of a raw diff can have no repo;
+    its labels stay out, because they would match every other review without one.
+    """
+    rows = conn.execute(
+        "SELECT r.repo, f.file, f.title, m.mark "
+        f"FROM {ACTIVE_MARKS} m JOIN findings f ON f.id = m.finding_id "  # nosec B608 - constants
+        "JOIN reviews r ON r.id = f.review_id "
+        f"WHERE r.repo != '' AND {OPERATOR_MARKER} ORDER BY m.id"
+    ).fetchall()
+    return [tuple(row) for row in rows]
+
+
 def latest_marks_for_review(path: str | None, review_id: int) -> dict[int, dict]:
-    """{finding_id: latest mark row} for one review's findings, newest label wins.
+    """{finding_id: mark row} for one review's findings. The newest operator label
+    wins; a machine label shows only while no operator label is in force.
 
     One query joined to findings so the detail view can show the operator's call
     next to each finding without an N+1.
@@ -1004,15 +1059,15 @@ def latest_marks_for_review(path: str | None, review_id: int) -> dict[int, dict]
     conn = connect(path)
     try:
         rows = conn.execute(
-            "SELECT m.finding_id, m.mark, m.marked_at, m.note FROM marks m "
-            "JOIN findings f ON f.id = m.finding_id "
-            "WHERE f.review_id = ? ORDER BY m.id",
+            f"SELECT m.finding_id, m.mark, m.marked_at, m.note, {OPERATOR_MARKER} AS by_operator "
+            f"FROM {ACTIVE_MARKS} m JOIN findings f ON f.id = m.finding_id "  # nosec B608 - constants
+            "WHERE f.review_id = ? ORDER BY by_operator, m.id",
             (review_id,),
         ).fetchall()
     finally:
         conn.close()
     latest: dict[int, dict] = {}
-    for row in rows:  # ordered by id asc, so the last write for a finding wins
+    for row in rows:  # operator labels sort last, so the last write for a finding wins
         latest[row["finding_id"]] = dict(row)
     return latest
 

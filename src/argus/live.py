@@ -84,7 +84,8 @@ def invalidate_live_fps():
 
 
 def _live_fp_keys():
-    from .api.db import db_path
+    """Titles rejected in a PR thread or labelled a false positive in the console."""
+    from .api.db import db_path, operator_labels
 
     path = Path(db_path()).resolve()
     cached = _LIVE_FP_CACHE.get(path)
@@ -96,6 +97,11 @@ def _live_fp_keys():
             if conn.execute("SELECT 1 FROM sqlite_master WHERE name='known_fps_live'").fetchone():
                 keys = {(repo, file, _norm(title)) for repo, file, title in
                         conn.execute("SELECT repo, file, title FROM known_fps_live")}
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name='marks'").fetchone():
+                # One title can carry labels from several reviews: the newest decides.
+                labels = {(repo, file, _norm(title)): mark
+                          for repo, file, title, mark in operator_labels(conn)}
+                keys |= {key for key, mark in labels.items() if mark == "fp"}
     _LIVE_FP_CACHE[path] = (time.monotonic(), keys)
     return keys
 

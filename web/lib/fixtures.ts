@@ -142,6 +142,7 @@ export const reviewDetail: ReviewDetail = {
   decision: "changes_requested",
   bugs: [
     {
+      id: 1,
       finding: {
         file: "src/metrics/server.py",
         line: 38,
@@ -165,6 +166,7 @@ export const reviewDetail: ReviewDetail = {
       },
     },
     {
+      id: 2,
       finding: {
         file: "src/metrics/server.py",
         line: 52,
@@ -192,6 +194,7 @@ export const reviewDetail: ReviewDetail = {
   ],
   nits: [
     {
+      id: 3,
       finding: {
         file: "src/metrics/server.py",
         line: 71,
@@ -209,6 +212,7 @@ export const reviewDetail: ReviewDetail = {
       },
     },
     {
+      id: 4,
       finding: {
         file: "src/metrics/server.py",
         line: 4,
@@ -226,6 +230,7 @@ export const reviewDetail: ReviewDetail = {
       },
     },
     {
+      id: 5,
       finding: {
         file: "src/metrics/server.py",
         line: 30,
@@ -243,6 +248,7 @@ export const reviewDetail: ReviewDetail = {
       },
     },
     {
+      id: 6,
       finding: {
         file: "src/metrics/server.py",
         line: 38,
@@ -473,7 +479,7 @@ export const benchmark: Benchmark = {
     floors: [
       { key: "corpus", label: "Axis-A corpus bugs", value: 0, floor: 30, met: false, detail: "escaped ∪ CR-caught-pre-merge, not mined yet" },
       { key: "livePRs", label: "Live PRs reviewed", value: 41, floor: 20, met: true },
-      { key: "marks", label: "Operator ✓/✗ marks", value: 0, floor: 60, met: false, detail: "triage UI not built yet" },
+      { key: "marks", label: "Operator ✓/✗ marks", value: 0, floor: 60, met: false, detail: "label findings on a review page" },
       { key: "crashFree", label: "Crash-free days", value: 0, floor: 7, met: false, failing: true, detail: "3 engine errors" },
     ],
     axisA: {
@@ -489,7 +495,7 @@ export const benchmark: Benchmark = {
       metrics: [
         { label: "Live PRs", value: "41", floor: "≥ 20", met: true },
         { label: "Crash-free", value: "0d", floor: "≥ 7d", met: false, detail: "3 errors" },
-        { label: "Action-rate", value: "0%", floor: "≥ 50%", met: false, detail: "no marks UI yet" },
+        { label: "Action-rate", value: "0%", floor: "≥ 50%", met: false, detail: "not measured yet" },
       ],
     },
     axisC: {
@@ -592,7 +598,8 @@ export const integrations: Integrations = {
       { method: "POST", path: "/reviews/{id}/rerun", description: "Re-run the pipeline on a PR" },
       { method: "GET", path: "/benchmark", description: "Argus vs CodeRabbit: volume and action numbers for the comparison screen" },
       { method: "GET", path: "/integrations", description: "Integration status from the running config: credentials are reported as set or missing" },
-      { method: "POST", path: "/findings/{finding_id}/label", description: "Record the operator's ground-truth label on a finding" },
+      { method: "POST", path: "/findings/{finding_id}/mark", description: "Record the operator's ground-truth label on a finding" },
+      { method: "DELETE", path: "/findings/{finding_id}/mark", description: "Take the operator's label on a finding back" },
     ],
   },
   mcp: {

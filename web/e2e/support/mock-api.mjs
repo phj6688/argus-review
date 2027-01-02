@@ -21,6 +21,14 @@ const details = Object.fromEntries(rows.map((row) => [row.id, {
   model: row.model, model_used: row.model_used, status: "done", time: "2m ago",
   decision: "comment", bugs: [], nits: [], thread: [],
 }]));
+// One finding with a label the API keeps, so a reload proves that it was stored.
+const labelled = {
+  id: 501, lane: "llm", mark: null,
+  finding: { file: "src/app.py", line: 12, severity: "major", confidence: 0.9, title: "Missing timeout",
+    description: "The call can hang.", proposed_fix: "", rule_id: null },
+  verdict: { is_real: true, confidence: 0.9, reasoning: "" },
+};
+details["gitlab-label"] = { ...details["gitlab-app"], id: "gitlab-label", bugs: [labelled] };
 const integrations = {
   health: [{ label: "REST API", status: "healthy", state: "ok" }], warning: null,
   github: { token: "configured", watcher: { enabled: false, owners: [], intervalSeconds: 60, watchedRepos: 0 }, publishing: { mode: "off", repoCount: 0, tokenConfigured: false } },
@@ -33,8 +41,18 @@ const config = {
   publish: { mode: "off", source: "env", botLogin: null, tokenConfigured: false, repos: [] },
   hiddenCount: 0, totalRepos: 0, modelOptions: ["review-model"], bugCap: 5, minConfidence: 0.8,
 };
-http.createServer((request, response) => {
+http.createServer(async (request, response) => {
   const path = new URL(request.url, "http://127.0.0.1:4318").pathname;
+  if (path === "/findings/501/mark" && ["POST", "DELETE"].includes(request.method)) {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    labelled.mark = request.method === "POST"
+      ? { mark: JSON.parse(text).mark, source: "operator", marked_at: "2026-01-01T00:00:00+00:00", note: null }
+      : null;
+    response.writeHead(request.method === "POST" ? 201 : 200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ finding_id: 501 }));
+    return;
+  }
   const body = request.method !== "GET" ? null : path === "/health" ? { status: "ok" }
     : path === "/reviews" ? { reviews: rows, live: null }
     : path === "/integrations" ? integrations

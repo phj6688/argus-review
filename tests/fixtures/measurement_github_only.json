@@ -26,7 +26,7 @@
             "value": "0d"
           },
           {
-            "detail": "no marks UI yet",
+            "detail": "not measured yet",
             "floor": "\u2265 50%",
             "label": "Action-rate",
             "met": false,
@@ -68,7 +68,7 @@
           "value": 4
         },
         {
-          "detail": "triage UI not built yet",
+          "detail": "label findings on a review page",
           "floor": 60,
           "key": "marks",
           "label": "Operator \u2713/\u2717 marks",
